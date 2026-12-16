@@ -2005,16 +2005,24 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
   var live = document.createElement('canvas'); live.id = 'coret-live'; live.setAttribute('aria-hidden', 'true');
   document.body.appendChild(layer); document.body.appendChild(live);
   var tctx = layer.getContext('2d');
-  var lctx = null; try { lctx = live.getContext('2d', { desynchronized: true }); } catch (e) {} if (!lctx) lctx = live.getContext('2d');
-  var DPR = 0, VW = 0, VH = 0, TH = 0, tileH = 0, tileTop = 0, docH = 0;
+  // Catatan: jangan pakai { desynchronized: true }. Di sebagian tablet Android canvas jadi tidak transparan
+  // dan menutupi seluruh halaman (layar tampak blank).
+  var lctx = live.getContext('2d');
+  var DPR = 0, DPR0 = 0, VW = 0, VH = 0, TH = 0, tileH = 0, tileTop = 0, docH = 0;
   var SX = window.scrollX, SY = window.scrollY;
   var inkColor = '#16202a';
   function readInk() { inkColor = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || inkColor; }
   function col(c) { return c === 'ink' ? inkColor : COLORS[c]; }
   function sizeCanvases() {
     var dpr = Math.min(window.devicePixelRatio || 1, 2), vw = document.documentElement.clientWidth, vh = window.innerHeight;
-    if (dpr === DPR && vw === VW && vh === VH) return;
-    DPR = dpr; VW = vw; VH = vh; TH = Math.min(VH * 3, Math.floor(15000 / DPR));
+    if (vw === VW && vh === VH && Math.min(window.devicePixelRatio || 1, 2) === DPR0) return;
+    DPR0 = Math.min(window.devicePixelRatio || 1, 2);
+    // Batasi jumlah piksel supaya memori grafis tablet/HP tidak habis.
+    var LIVE_MAX = 3.5e6, TILE_MAX = 6e6;
+    while (dpr > 1 && vw * vh * dpr * dpr > LIVE_MAX) dpr = Math.max(1, dpr - 0.25);
+    DPR = dpr; VW = vw; VH = vh;
+    TH = Math.floor(Math.min(VH * 2.2, TILE_MAX / (VW * DPR * DPR), 12000 / DPR));
+    if (TH < VH * 1.4) TH = Math.ceil(VH * 1.4);
     live.width = Math.round(VW * DPR); live.height = Math.round(VH * DPR);
     live.style.width = VW + 'px'; live.style.height = VH + 'px';
     tileH = 0;
@@ -2037,11 +2045,12 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
   }
   function placeTile(force) {
     if (!force) {
-      var okTop = tileTop <= 0 || SY >= tileTop + VH * 0.3;
-      var okBot = tileTop + tileH >= docH - 1 || SY + VH <= tileTop + tileH - VH * 0.3;
+      var m = Math.max(0, (tileH - VH) / 2) * 0.5;
+      var okTop = tileTop <= 0 || SY >= tileTop + m;
+      var okBot = tileTop + tileH >= docH - 1 || SY + VH <= tileTop + tileH - m;
       if (okTop && okBot) return;
     }
-    tileTop = Math.round(Math.max(0, Math.min(SY - VH, docH - tileH)));
+    tileTop = Math.round(Math.max(0, Math.min(SY - (tileH - VH) / 2, docH - tileH)));
     layer.style.transform = 'translateY(' + tileTop + 'px)';
     drawTile();
   }
